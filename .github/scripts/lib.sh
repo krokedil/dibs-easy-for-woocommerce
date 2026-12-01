@@ -228,7 +228,7 @@ update_readme_version() {
 update_plugin_header_version() {
   local new_version="$1"
   local file="${2:-$(get_plugin_file)}"
-  sed -i.bak -E "s/^([[:space:]]*\*[[:space:]]*Version:[[:space:]])*[0-9]+\.[0-9]+\.[0-9]+/\1$new_version/" "$file" && rm -f "$file.bak"
+  sed -i.bak -E "s/^([[:space:]]*\*[[:space:]]*Version:[[:space:]]+)[0-9]+\.[0-9]+\.[0-9]+/\1$new_version/" "$file" && rm -f "$file.bak"
 }
 
 update_plugin_constant_version() {
