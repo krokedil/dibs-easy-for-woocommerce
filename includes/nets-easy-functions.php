@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Krokedil\Nexi\Checkout\PaymentVerification;
+
 /**
  * Maybe create an order.
  *
@@ -198,6 +200,20 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		return;
 	}
 
+	// One confirmation of the payment at a time, so it can't confirm two orders at once.
+	if ( ! PaymentVerification::lock_payment( $payment_id ) ) {
+		Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) is being confirmed by another request. Not confirmed this time." );
+		return new WP_Error( 'nexi_payment_locked', __( 'The payment is being confirmed by another request.', 'dibs-easy-for-woocommerce' ) );
+	}
+
+	// Another request may have confirmed the order while this one waited. An order held for review is left to the merchant.
+	$order = wc_get_order( $order_id );
+	if ( ! empty( $order->get_date_paid() ) || PaymentVerification::is_held_for_review( $order ) ) {
+		Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The order is already confirmed or on-hold for review. Not confirming it again." );
+		PaymentVerification::unlock_payment( $payment_id );
+		return;
+	}
+
 	if ( '' !== $order->get_shipping_method() ) {
 		wc_dibs_save_shipping_reference_to_order( $order_id );
 	}
@@ -205,6 +221,7 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 	$request = Nets_Easy()->api->get_nets_easy_order( $payment_id );
 
 	if ( is_wp_error( $request ) ) {
+		PaymentVerification::unlock_payment( $payment_id );
 		$order->add_order_note(
 			sprintf(
 				/* translators: %s: Error message */
@@ -233,6 +250,11 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		if ( 'CARD' === $payment_type ) { // phpcs:ignore
 			$order->update_meta_data( 'dibs_customer_card', $request['payment']['paymentDetails']['cardDetails']['maskedPan'] );
 			$order->save();
+		}
+
+		if ( PaymentVerification::maybe_hold_for_review( $order, $request, $payment_id ) ) {
+			PaymentVerification::unlock_payment( $payment_id );
+			return;
 		}
 
 		// Update order reference if this is embedded checkout flow.
@@ -264,8 +286,10 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 			$order->add_order_note( sprintf( __( 'New payment created in Nexi Checkout with Payment ID %1$s. Payment type - %2$s. Awaiting charge.', 'dibs-easy-for-woocommerce' ), $payment_id, $payment_type ) );
 		}
 		$order->payment_complete( $payment_id );
+		PaymentVerification::unlock_payment( $payment_id );
 
 	} else {
+		PaymentVerification::unlock_payment( $payment_id );
 		// Purchase not finalized in DIBS. Leave a trace on the order, since the cancel order url cancels the order.
 		Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) has not been reserved or charged. Redirecting the customer to the cancel order url." );
 		$order->add_order_note(

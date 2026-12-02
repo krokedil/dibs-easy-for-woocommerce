@@ -247,7 +247,7 @@ class Nets_Easy_Gateway extends WC_Payment_Gateway {
 		// Embedded or redirect checkout flow.
 		if ( nexi_is_embedded( $this->checkout_flow ) ) {
 			// Save payment type, card details & run $order->payment_complete() if all looks good.
-			if ( empty( $order->get_date_paid() ) ) {
+			if ( empty( $order->get_date_paid() ) && ! \Krokedil\Nexi\Checkout\PaymentVerification::is_held_for_review( $order ) ) {
 				wc_dibs_confirm_dibs_order( $order_id );
 				$order->add_order_note( __( 'Order finalized in thankyou page.', 'dibs-easy-for-woocommerce' ) );
 				WC()->cart->empty_cart();
@@ -388,6 +388,7 @@ class Nets_Easy_Gateway extends WC_Payment_Gateway {
 	 * Process the payment via embedded flow.
 	 *
 	 * @param int $order_id The WooCommerce order id.
+	 * @throws \Exception When the Nexi payment doesn't match the order total.
 	 *
 	 * @return string[]|void
 	 */
@@ -397,6 +398,8 @@ class Nets_Easy_Gateway extends WC_Payment_Gateway {
 
 			// Update order number in DIBS system if this is the embedded checkout flow.
 			$payment_id = WC()->session->get( 'dibs_payment_id' );
+			\Krokedil\Nexi\Checkout\PaymentVerification::verify_checkout_amount( $order, $payment_id );
+			\Krokedil\Nexi\Checkout\PaymentVerification::release_from_other_orders( $order, $payment_id );
 			$order->update_meta_data( '_dibs_payment_id', $payment_id );
 			$order->save();
 
