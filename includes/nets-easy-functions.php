@@ -42,6 +42,8 @@ function dibs_easy_maybe_create_order() {
 	$session->set( 'nets_easy_currency', get_woocommerce_currency() );
 	$session->set( 'nets_easy_last_update_hash', $cart->get_cart_hash() );
 	$session->set( 'dibs_cart_contains_subscription', Nets_Easy_Subscriptions::cart_has_subscription() );
+	// The create response has no expiry, so read it back for later checkout loads to check.
+	nexi_store_payment_replace_time( Nets_Easy()->api->get_nets_easy_order( $dibs_easy_order['paymentId'] ) );
 	// Set a transient for this paymentId. It's valid in DIBS system for 20 minutes.
 	$payment_id = $dibs_easy_order['paymentId'];
 	set_transient( 'dibs_payment_id_' . $payment_id, $payment_id, 15 * MINUTE_IN_SECONDS ); // phpcs:ignore
@@ -99,6 +101,9 @@ function wc_dibs_unset_sessions() {
 		}
 		if ( WC()->session->get( 'nets_easy_currency' ) ) {
 			WC()->session->__unset( 'nets_easy_currency' );
+		}
+		if ( WC()->session->get( 'nets_easy_payment_replace_at' ) ) {
+			WC()->session->__unset( 'nets_easy_payment_replace_at' );
 		}
 
 		if ( WC()->session->get( 'dibs_cart_contains_subscription' ) ) {
@@ -417,6 +422,35 @@ function nets_easy_get_order_by_purchase_id( $payment_id, $date_after = null ) {
 }
 
 /**
+ * Find another paid order that holds the same Nexi payment ID.
+ *
+ * @param string   $payment_id The Nexi payment ID.
+ * @param WC_Order $order The order to leave out of the search.
+ * @return WC_Order|false The paid order, or false if there is none.
+ */
+function nexi_get_other_paid_order_by_payment_id( $payment_id, $order ) {
+	// Only shop orders, since subscriptions copy the payment ID and can be on-hold.
+	$orders = wc_get_orders(
+		array(
+			'type'         => 'shop_order',
+			'meta_key'     => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'   => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_compare' => '=',
+			'exclude'      => array( $order->get_id() ),
+			'limit'        => 10,
+		)
+	);
+
+	foreach ( $orders as $other_order ) {
+		if ( ! empty( $other_order->get_meta( '_dibs_date_paid' ) ) || $other_order->has_status( array( 'on-hold', 'processing', 'completed' ) ) ) {
+			return $other_order;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Get all payment method IDs.
  *
  * @return array
@@ -483,6 +517,58 @@ function nexi_terminate_session( $payment_id ) {
 	} catch ( Exception $e ) {
 		Nets_Easy_Logger::log( 'Exception when terminating Nexi session: ' . $e->getMessage() );
 	}
+}
+
+/**
+ * Get when the checkout should stop reusing a Nexi payment and start a new one.
+ *
+ * Leaves a margin before Nexi's expiry, capped at half the payment's lifetime so a short-lived payment is never replaced at once.
+ *
+ * @param array|WP_Error $response The response from a Nexi retrieve payment request.
+ * @return int|false Unix timestamp, or false if the response has no expiry.
+ */
+function nexi_get_payment_replace_time( $response ) {
+	if ( is_wp_error( $response ) ) {
+		return false;
+	}
+
+	$expires = strtotime( $response['payment']['checkout']['expiresAt'] ?? '' );
+	if ( false === $expires ) {
+		return false;
+	}
+
+	$margin_seconds = 30 * MINUTE_IN_SECONDS;
+	$created        = strtotime( $response['payment']['created'] ?? '' );
+	$margin         = false === $created ? 0 : min( $margin_seconds, intdiv( max( 0, $expires - $created ), 2 ) );
+
+	return $expires - $margin;
+}
+
+/**
+ * Store when the session's Nexi payment should be replaced, so checkout loads can check it without a request.
+ *
+ * @param array|WP_Error $response The response from a Nexi retrieve payment request.
+ * @return void
+ */
+function nexi_store_payment_replace_time( $response ) {
+	$replace_time = nexi_get_payment_replace_time( $response );
+	if ( false !== $replace_time ) {
+		WC()->session->set( 'nets_easy_payment_replace_at', $replace_time );
+	}
+}
+
+/**
+ * Check whether a retrieved Nexi payment can no longer be paid in the checkout.
+ *
+ * Nexi still answers 200 for an expired or terminated payment, so the response must be read.
+ *
+ * @param array $response The response from a Nexi retrieve payment request.
+ * @return bool
+ */
+function nexi_payment_is_unusable( $response ) {
+	$replace_time = nexi_get_payment_replace_time( $response );
+
+	return ! empty( $response['payment']['terminated'] ) || ( false !== $replace_time && $replace_time <= time() );
 }
 
 /**

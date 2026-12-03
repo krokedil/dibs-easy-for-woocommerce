@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Improved payment handling in the embedded and inline checkout.

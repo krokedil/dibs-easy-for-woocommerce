@@ -170,6 +170,21 @@ class Nets_Easy_Api_Callbacks {
 			return $cancel;
 		}
 
+		// Leave the order to the cleanup when another order already holds the payment.
+		$paid_order = nexi_get_other_paid_order_by_payment_id( $payment_id, $order );
+		if ( $paid_order ) {
+			Nets_Easy_Logger::log( 'Unpaid order ' . $order->get_order_number() . ' shares payment ' . $payment_id . ' with paid order ' . $paid_order->get_order_number() . '. Letting it be cancelled instead of confirming it.' );
+			$order->add_order_note(
+				sprintf(
+					/* translators: 1: Nexi Checkout payment ID, 2: WooCommerce order number. */
+					__( 'Nexi Checkout: The unpaid order was not confirmed, since its payment (%1$s) belongs to order %2$s.', 'dibs-easy-for-woocommerce' ),
+					$payment_id,
+					$paid_order->get_order_number()
+				)
+			);
+			return $cancel;
+		}
+
 		$nexi_order = Nets_Easy()->api->get_nets_easy_order( $payment_id );
 		if ( is_wp_error( $nexi_order ) ) {
 			// We can't tell if the payment is completed, so leave the order pending until the next run.
