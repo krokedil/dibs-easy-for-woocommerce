@@ -25,7 +25,7 @@ class PaymentVerification {
 	const CHECKOUT_TOLERANCE = 300;
 
 	/**
-	 * Allowed wait for another confirmation of the same payment, in seconds.
+	 * Allowed wait for another confirmation of the same payment, in seconds. A held lock doesn't expire.
 	 */
 	const LOCK_TIMEOUT = 15;
 
@@ -272,14 +272,14 @@ class PaymentVerification {
 				'meta_key'   => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 				'meta_value' => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
 				'exclude'    => array( $order_id ),
-				'limit'      => 10,
+				'limit'      => -1,
 			)
 		);
 
 		return array_filter(
 			$orders,
 			function ( $other_order ) use ( $payment_id, $order_id ) {
-				return $other_order->get_id() !== $order_id && $other_order->get_meta( '_dibs_payment_id' ) === $payment_id;
+				return $other_order->get_id() !== $order_id && strtolower( $other_order->get_meta( '_dibs_payment_id' ) ) === strtolower( $payment_id );
 			}
 		);
 	}

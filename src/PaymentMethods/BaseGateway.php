@@ -285,7 +285,11 @@ abstract class BaseGateway extends WC_Payment_Gateway {
 			// Save payment type, card details & run $order->payment_complete() if all looks good.
 			if ( empty( $order->get_date_paid() ) && ! PaymentVerification::is_held_for_review( $order ) ) {
 				wc_dibs_confirm_dibs_order( $order_id );
-				$order->add_order_note( __( 'Order finalized in thankyou page.', 'dibs-easy-for-woocommerce' ) );
+
+				// The confirmation may have put the order on-hold for review instead.
+				if ( ! empty( wc_get_order( $order_id )->get_date_paid() ) ) {
+					$order->add_order_note( __( 'Order finalized in thankyou page.', 'dibs-easy-for-woocommerce' ) );
+				}
 				WC()->cart->empty_cart();
 			}
 
