@@ -437,7 +437,7 @@ function nexi_get_other_paid_order_by_payment_id( $payment_id, $order ) {
 			'meta_value'   => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
 			'meta_compare' => '=',
 			'exclude'      => array( $order->get_id() ),
-			'limit'        => 10,
+			'limit'        => -1,
 		)
 	);
 

@@ -58,6 +58,8 @@ class StalePaymentSession {
 		$replace_time = absint( WC()->session->get( 'nets_easy_payment_replace_at' ) );
 		if ( ! empty( $payment_id ) && $replace_time && $replace_time <= time() ) {
 			\Nets_Easy_Logger::log( "[SESSION]: The payment ($payment_id) is about to expire. Starting a new payment instead of reusing it." );
+			// It can still be paid in another tab until it expires, so end it before starting a new one.
+			nexi_terminate_session( $payment_id );
 			wc_dibs_unset_sessions();
 		}
 
