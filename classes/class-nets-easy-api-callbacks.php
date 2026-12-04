@@ -112,12 +112,11 @@ class Nets_Easy_Api_Callbacks {
 			Nets_Easy_Logger::log( 'Aborting Payment created API callback. Order ' . $order->get_order_number() . '(order ID ' . $order->get_id() . ') already processed.' );
 		} else {
 			Nets_Easy_Logger::log( 'Order status not set correctly for order ' . $order->get_order_number() . ' during checkout process. Setting order status to Processing/Completed in API callback.' );
+			// The confirmation compares the amount retrieved from Nexi with the order, so the webhook amount isn't used.
 			$result = wc_dibs_confirm_dibs_order( $order->get_id() );
 			if ( is_wp_error( $result ) ) {
 				$this->maybe_reschedule_callback( $order, $payment_id, $order_number, $amount );
-				return;
 			}
-			$this->check_order_totals( $order, $amount );
 		}
 	}
 

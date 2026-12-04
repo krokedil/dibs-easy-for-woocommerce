@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Krokedil\Nexi\Checkout\PaymentVerification;
+
 /**
  * Maybe create an order.
  *
@@ -203,6 +205,43 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		return;
 	}
 
+	// Confirmations and checkouts that use the payment take turns.
+	if ( ! PaymentVerification::lock_payment( $payment_id ) ) {
+		Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) is being confirmed by another request. Not confirmed this time." );
+		return new WP_Error( 'nexi_payment_locked', __( 'The payment is being confirmed by another request.', 'dibs-easy-for-woocommerce' ) );
+	}
+
+	try {
+		// The order may have changed while this request waited. An order held for review is left to the merchant.
+		$order = PaymentVerification::get_fresh_order( $order_id );
+		if ( ! empty( $order->get_date_paid() ) || PaymentVerification::is_held_for_review( $order ) ) {
+			Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The order is already confirmed or on-hold for review. Not confirming it again." );
+			return;
+		}
+
+		if ( strtolower( $order->get_meta( '_dibs_payment_id' ) ) !== strtolower( $payment_id ) ) {
+			Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) is now saved on another order. Not confirming this one." );
+			return;
+		}
+
+		return nexi_confirm_order_payment( $order, $payment_id, $checkout_flow );
+	} finally {
+		PaymentVerification::unlock_payment( $payment_id );
+	}
+}
+
+/**
+ * Confirm the order with the Nexi payment. Called by wc_dibs_confirm_dibs_order() while it holds the payment lock.
+ *
+ * @param WC_Order $order The WooCommerce order.
+ * @param string   $payment_id The Nexi payment id.
+ * @param string   $checkout_flow The checkout flow from the settings.
+ *
+ * @return WP_Error|void WP_Error if the payment could not be retrieved from Nexi.
+ */
+function nexi_confirm_order_payment( $order, $payment_id, $checkout_flow ) {
+	$order_id = $order->get_id();
+
 	if ( '' !== $order->get_shipping_method() ) {
 		wc_dibs_save_shipping_reference_to_order( $order_id );
 	}
@@ -238,6 +277,10 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		if ( 'CARD' === $payment_type ) { // phpcs:ignore
 			$order->update_meta_data( 'dibs_customer_card', $request['payment']['paymentDetails']['cardDetails']['maskedPan'] );
 			$order->save();
+		}
+
+		if ( PaymentVerification::maybe_hold_for_review( $order, $request, $payment_id ) ) {
+				return;
 		}
 
 		// Update order reference if this is embedded checkout flow.
