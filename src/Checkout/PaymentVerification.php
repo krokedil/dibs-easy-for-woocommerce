@@ -1,6 +1,7 @@
 <?php
 namespace Krokedil\Nexi\Checkout;
 
+use Automattic\WooCommerce\Caches\OrderCache;
 use WC_Order;
 
 defined( 'ABSPATH' ) || exit;
@@ -91,17 +92,39 @@ class PaymentVerification {
 	}
 
 	/**
-	 * Wait until no other request is confirming the payment, so it can only confirm one order.
+	 * Get the order as it is saved now. WooCommerce caches orders for the request, which hides changes made by other requests.
+	 *
+	 * @param int $order_id The WooCommerce order id.
+	 * @return WC_Order|false
+	 */
+	public static function get_fresh_order( $order_id ) {
+		if ( class_exists( OrderCache::class ) ) {
+			wc_get_container()->get( OrderCache::class )->remove( $order_id );
+		}
+		clean_post_cache( $order_id );
+
+		// Without HPOS the order meta has its own cache, which clean_post_cache() leaves.
+		$order = wc_get_order( $order_id );
+		if ( $order ) {
+			$order->read_meta_data( true );
+		}
+		return $order;
+	}
+
+	/**
+	 * Wait until no other request is using the payment, and take the lock for it.
 	 *
 	 * @param string $payment_id The Nexi payment id.
-	 * @return bool False if another request still held the payment when the wait ran out.
+	 * @param bool   $allow_without_lock Whether to go on without the lock if the database can't give one.
+	 * @return bool False if the lock wasn't taken and the request must not go on.
 	 */
-	public static function lock_payment( $payment_id ) {
+	public static function lock_payment( $payment_id, $allow_without_lock = true ) {
 		global $wpdb;
+		// WordPress has no lock API. A MySQL named lock is atomic, and is released when the connection ends.
 		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', self::get_lock_name( $payment_id ), self::LOCK_TIMEOUT ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
-		// Null is a database error, not a busy lock. Confirming without the lock is better than not confirming.
-		return '0' !== $locked;
+		// Null is a database error, not a busy lock.
+		return '1' === $locked || ( null === $locked && $allow_without_lock );
 	}
 
 	/**
@@ -156,19 +179,42 @@ class PaymentVerification {
 	}
 
 	/**
+	 * Save the payment on the order, and remove it from other unpaid orders.
+	 *
+	 * @param WC_Order $order The order the payment is saved on.
+	 * @param string   $payment_id The Nexi payment id.
+	 * @throws \Exception When another request is still confirming the payment.
+	 * @return void
+	 */
+	public static function assign_to_order( $order, $payment_id ) {
+		if ( ! empty( $payment_id ) && ! self::lock_payment( $payment_id, false ) ) {
+			\Nets_Easy_Logger::log( '[CHECKOUT]: ' . $order->get_id() . ": The payment ($payment_id) is being confirmed by another request. Order not submitted." );
+			throw new \Exception( esc_html__( 'The payment could not be verified with Nexi Checkout. Please try again.', 'dibs-easy-for-woocommerce' ) );
+		}
+
+		self::release_from_other_orders( $order, $payment_id );
+		$order->update_meta_data( '_dibs_payment_id', $payment_id );
+		$order->save();
+
+		if ( ! empty( $payment_id ) ) {
+			self::unlock_payment( $payment_id );
+		}
+	}
+
+	/**
 	 * Remove the payment from other unpaid orders, so it belongs to one order only.
 	 *
 	 * @param WC_Order $order The order the payment is saved on.
 	 * @param string   $payment_id The Nexi payment id.
 	 * @return void
 	 */
-	public static function release_from_other_orders( $order, $payment_id ) {
+	private static function release_from_other_orders( $order, $payment_id ) {
 		if ( empty( $payment_id ) ) {
 			return;
 		}
 
 		foreach ( self::get_other_orders( $payment_id, $order->get_id() ) as $other_order ) {
-			if ( self::is_paid( $other_order ) ) {
+			if ( self::is_paid( $other_order ) || self::is_held_for_review( $other_order ) ) {
 				continue;
 			}
 
@@ -266,7 +312,7 @@ class PaymentVerification {
 			return array();
 		}
 
-		$orders = wc_get_orders(
+		$cached_orders = wc_get_orders(
 			array(
 				'type'       => 'shop_order',
 				'meta_key'   => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
@@ -276,11 +322,14 @@ class PaymentVerification {
 			)
 		);
 
-		return array_filter(
-			$orders,
-			function ( $other_order ) use ( $payment_id, $order_id ) {
-				return $other_order->get_id() !== $order_id && strtolower( $other_order->get_meta( '_dibs_payment_id' ) ) === strtolower( $payment_id );
+		$orders = array();
+		foreach ( $cached_orders as $cached_order ) {
+			// Another request may have paid the order after it was cached in this one.
+			$other_order = self::get_fresh_order( $cached_order->get_id() );
+			if ( $other_order && strtolower( $other_order->get_meta( '_dibs_payment_id' ) ) === strtolower( $payment_id ) ) {
+				$orders[] = $other_order;
 			}
-		);
+		}
+		return $orders;
 	}
 }

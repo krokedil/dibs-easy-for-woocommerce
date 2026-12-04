@@ -251,7 +251,8 @@ class Nets_Easy_Gateway extends WC_Payment_Gateway {
 				wc_dibs_confirm_dibs_order( $order_id );
 
 				// The confirmation may have put the order on-hold for review instead.
-				if ( ! empty( wc_get_order( $order_id )->get_date_paid() ) ) {
+				$order = wc_get_order( $order_id );
+				if ( $order && ! empty( $order->get_date_paid() ) ) {
 					$order->add_order_note( __( 'Order finalized in thankyou page.', 'dibs-easy-for-woocommerce' ) );
 				}
 				WC()->cart->empty_cart();
@@ -403,9 +404,7 @@ class Nets_Easy_Gateway extends WC_Payment_Gateway {
 			// Update order number in DIBS system if this is the embedded checkout flow.
 			$payment_id = WC()->session->get( 'dibs_payment_id' );
 			\Krokedil\Nexi\Checkout\PaymentVerification::verify_checkout_amount( $order, $payment_id );
-			\Krokedil\Nexi\Checkout\PaymentVerification::release_from_other_orders( $order, $payment_id );
-			$order->update_meta_data( '_dibs_payment_id', $payment_id );
-			$order->save();
+			\Krokedil\Nexi\Checkout\PaymentVerification::assign_to_order( $order, $payment_id );
 
 			return array(
 				'result'   => 'success',
