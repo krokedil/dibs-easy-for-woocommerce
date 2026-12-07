@@ -301,7 +301,7 @@ class PaymentVerification {
 	}
 
 	/**
-	 * Get the other orders that carry the payment id.
+	 * Get the other orders that carry the payment id, as order meta or as the transaction id.
 	 *
 	 * @param string $payment_id The Nexi payment id.
 	 * @param int    $order_id The order to leave out.
@@ -312,24 +312,38 @@ class PaymentVerification {
 			return array();
 		}
 
-		$cached_orders = wc_get_orders(
-			array(
-				'type'       => 'shop_order',
-				'meta_key'   => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-				'meta_value' => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-				'exclude'    => array( $order_id ),
-				'limit'      => -1,
+		$args = array(
+			'type'    => 'shop_order',
+			'exclude' => array( $order_id ),
+			'limit'   => -1,
+		);
+
+		// A paid order keeps the payment id as its transaction id, even if the meta is gone.
+		$cached_orders = array_merge(
+			wc_get_orders( array_merge( $args, array( 'transaction_id' => $payment_id ) ) ),
+			wc_get_orders(
+				array_merge(
+					$args,
+					array(
+						'meta_key'   => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+						'meta_value' => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+					)
+				)
 			)
 		);
 
 		$orders = array();
 		foreach ( $cached_orders as $cached_order ) {
+			if ( isset( $orders[ $cached_order->get_id() ] ) ) {
+				continue;
+			}
+
 			// Another request may have paid the order after it was cached in this one.
 			$other_order = self::get_fresh_order( $cached_order->get_id() );
-			if ( $other_order && strtolower( $other_order->get_meta( '_dibs_payment_id' ) ) === strtolower( $payment_id ) ) {
-				$orders[] = $other_order;
+			if ( $other_order && ( strtolower( $other_order->get_meta( '_dibs_payment_id' ) ) === strtolower( $payment_id ) || strtolower( $other_order->get_transaction_id() ) === strtolower( $payment_id ) ) ) {
+				$orders[ $other_order->get_id() ] = $other_order;
 			}
 		}
-		return $orders;
+		return array_values( $orders );
 	}
 }
