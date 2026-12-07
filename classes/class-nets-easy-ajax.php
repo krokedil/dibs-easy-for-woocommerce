@@ -248,7 +248,12 @@ class Nets_Easy_Ajax extends WC_AJAX {
 					wp_send_json_error(
 						array(
 							'totalUpdated' => true,
-							'address'      => array(
+							'billing'      => array(
+								'country'  => WC()->customer->get_billing_country(),
+								'postcode' => WC()->customer->get_billing_postcode(),
+								'city'     => WC()->customer->get_billing_city(),
+							),
+							'shipping'     => array(
 								'country'  => WC()->customer->get_shipping_country(),
 								'postcode' => WC()->customer->get_shipping_postcode(),
 								'city'     => WC()->customer->get_shipping_city(),

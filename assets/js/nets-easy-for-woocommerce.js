@@ -444,10 +444,14 @@ jQuery( function ( $ ) {
                             "total-updated",
                             '<div class="woocommerce-info">' + data.data.message + "</div>",
                         )
-                        const { country, postcode, city } = data.data.address
-                        $( "#billing_country, #shipping_country" ).val( country )
-                        $( "#billing_postcode, #shipping_postcode" ).val( postcode )
-                        $( "#billing_city, #shipping_city" ).val( city )
+                        // Fill each address as the server calculated it, so the review update gets the same total.
+                        for ( const type of [ "billing", "shipping" ] ) {
+                            const { country, postcode, city } = data.data[ type ]
+                            $( `#${ type }_country` ).val( country )
+                            $( `#${ type }_postcode` ).val( postcode )
+                            $( `#${ type }_city` ).val( city )
+                        }
+                        $( "input#ship-to-different-address-checkbox" ).prop( "checked", true )
                         $( document.body ).trigger( "update_checkout" )
                     } else if ( false === data.success ) {
                         console.log( "PaymentID already exist in order" )
