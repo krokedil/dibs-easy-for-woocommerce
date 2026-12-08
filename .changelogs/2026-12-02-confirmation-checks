@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Improved order confirmation in the embedded and inline checkout.
