@@ -348,15 +348,11 @@ class Nets_Easy_Ajax extends WC_AJAX {
 			WC()->customer->set_billing_country( $country );
 			WC()->customer->set_shipping_country( $country );
 
-			if ( ! empty( $shipping['postalCode'] ) ) {
-				WC()->customer->set_shipping_postcode( sanitize_text_field( $shipping['postalCode'] ) );
-				WC()->customer->set_shipping_city( sanitize_text_field( $shipping['city'] ?? '' ) );
-			}
-
-			if ( ! empty( $billing['postalCode'] ) ) {
-				WC()->customer->set_billing_postcode( sanitize_text_field( $billing['postalCode'] ) );
-				WC()->customer->set_billing_city( sanitize_text_field( $billing['city'] ?? '' ) );
-			}
+			// Set even when empty, as the form fill does, so a postcode left in the session is not used for the check.
+			WC()->customer->set_shipping_postcode( sanitize_text_field( $shipping['postalCode'] ?? '' ) );
+			WC()->customer->set_shipping_city( sanitize_text_field( $shipping['city'] ?? '' ) );
+			WC()->customer->set_billing_postcode( sanitize_text_field( $billing['postalCode'] ?? '' ) );
+			WC()->customer->set_billing_city( sanitize_text_field( $billing['city'] ?? '' ) );
 
 			WC()->customer->save();
 			WC()->cart->calculate_totals();
