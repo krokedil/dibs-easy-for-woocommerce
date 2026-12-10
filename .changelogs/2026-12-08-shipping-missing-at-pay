@@ -1,4 +1,4 @@
 Type: Fix
 Needs Documentation: no
 
-Fixed shipping missing from the Nexi amount in the embedded checkout when the customer address was first known at payment. The Nexi amount is now updated and the customer is asked to confirm the new total.
+Fixed shipping sometimes missing from the amount charged in the embedded checkout.

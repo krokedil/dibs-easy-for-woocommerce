@@ -340,6 +340,11 @@ class Nets_Easy_Ajax extends WC_AJAX {
 			// Same fallback as the checkout form: billing uses the shipping address when Nexi has no billing address.
 			$billing = ! empty( $consumer['billingAddress'] ) && is_array( $consumer['billingAddress'] ) ? $consumer['billingAddress'] : $shipping;
 
+			// With shipping forced to the billing address the form has no shipping fields, so WooCommerce ships to billing.
+			if ( wc_ship_to_billing_address_only() ) {
+				$shipping = $billing;
+			}
+
 			WC()->customer->set_billing_country( $country );
 			WC()->customer->set_shipping_country( $country );
 
