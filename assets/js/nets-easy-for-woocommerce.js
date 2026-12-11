@@ -435,6 +435,24 @@ jQuery( function ( $ ) {
                                 '<div class="woocommerce-error">' + data.data.message + "</div>",
                             )
                         }
+                    } else if ( false === data.success && data.data && data.data.totalUpdated ) {
+                        // Nexi had an address the checkout lacked, and its shipping changed the total. Show it before payment.
+                        dibsEasyForWoocommerce.logToFile(
+                            `Order total updated in Nexi for payment id: ${ paymentId }. Customer has to confirm the new total.`,
+                        )
+                        dibsEasyForWoocommerce.failOrder(
+                            "total-updated",
+                            '<div class="woocommerce-info">' + data.data.message + "</div>",
+                        )
+                        // Fill each address as the server calculated it, so the review update gets the same total.
+                        for ( const type of [ "billing", "shipping" ] ) {
+                            const { country, postcode, city } = data.data[ type ]
+                            $( `#${ type }_country` ).val( country )
+                            $( `#${ type }_postcode` ).val( postcode )
+                            $( `#${ type }_city` ).val( city )
+                        }
+                        $( "input#ship-to-different-address-checkbox" ).prop( "checked", true )
+                        $( document.body ).trigger( "update_checkout" )
                     } else if ( false === data.success ) {
                         console.log( "PaymentID already exist in order" )
                         console.log( data )

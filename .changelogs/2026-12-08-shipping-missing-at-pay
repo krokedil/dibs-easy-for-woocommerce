@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Fixed shipping sometimes missing from the amount charged in the embedded checkout.

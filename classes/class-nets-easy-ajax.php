@@ -223,6 +223,14 @@ class Nets_Easy_Ajax extends WC_AJAX {
 			wp_send_json_error( $message );
 		} else {
 
+			// Convert country code from 3 to 2 letters.
+			if ( ! empty( $response['payment']['consumer']['shippingAddress']['country'] ) ) {
+				$response['payment']['consumer']['shippingAddress']['country'] = dibs_get_iso_2_country( $response['payment']['consumer']['shippingAddress']['country'] );
+			}
+
+			// Nexi can have an address the checkout never received, so calculate shipping for it before comparing totals.
+			self::prepare_cart_before_form_processing( $response['payment']['consumer']['shippingAddress']['country'] ?? false, $response['payment']['consumer'] ?? array() );
+
 			// Check if the WC cart total matches the Nets order total.
 			$cart_total       = intval( round( WC()->cart->total * 100 ) );
 			$nets_order_total = $response['payment']['orderDetails']['amount'];
@@ -230,6 +238,30 @@ class Nets_Easy_Ajax extends WC_AJAX {
 			// Allow for a difference, measured in the smallest currency unit (e.g., 300 = 3 SEK).
 			if ( abs( $cart_total - $nets_order_total ) > 300 ) {
 				Nets_Easy_Logger::log( "[AJAX]: processWooCheckout triggered for Nets payment ID $payment_id, but cart total does not match Nets order total. WooCommerce form not submitted. Cart total: $cart_total, Nets order total: $nets_order_total" );
+
+				// Update the Nexi payment, so the customer sees the new total and can pay it on the next attempt.
+				$updated = Nets_Easy()->api->update_nets_easy_order( $payment_id );
+				if ( ! is_wp_error( $updated ) ) {
+					WC()->session->set( 'nets_easy_last_update_hash', WC()->cart->get_cart_hash() );
+					Nets_Easy_Logger::log( "[AJAX]: Nexi payment ID $payment_id updated to the cart total $cart_total. The customer has to confirm the new total." );
+
+					wp_send_json_error(
+						array(
+							'totalUpdated' => true,
+							'billing'      => array(
+								'country'  => WC()->customer->get_billing_country(),
+								'postcode' => WC()->customer->get_billing_postcode(),
+								'city'     => WC()->customer->get_billing_city(),
+							),
+							'shipping'     => array(
+								'country'  => WC()->customer->get_shipping_country(),
+								'postcode' => WC()->customer->get_shipping_postcode(),
+								'city'     => WC()->customer->get_shipping_city(),
+							),
+							'message'      => __( 'Your order total has been updated, for example with the shipping cost for your address. Please review it and try again.', 'dibs-easy-for-woocommerce' ),
+						)
+					);
+				}
 
 				wp_send_json_error( __( 'Cart total does not match Nets order total. Please try refreshing the page.', 'dibs-easy-for-woocommerce' ) );
 			}
@@ -246,18 +278,11 @@ class Nets_Easy_Ajax extends WC_AJAX {
 				);
 			}
 
-			// All good with the request.
-			// Convert country code from 3 to 2 letters.
-			if ( $response['payment']['consumer']['shippingAddress']['country'] ) {
-				$response['payment']['consumer']['shippingAddress']['country'] = dibs_get_iso_2_country( $response['payment']['consumer']['shippingAddress']['country'] );
-			}
-
 			// Store the order data in a session. We might need it if form processing in Woo fails.
 			WC()->session->set( 'dibs_order_data', $response );
 
 			Nets_Easy_Logger::log( "[AJAX]: processWooCheckout triggered and checkout form about to be submitted for Nets payment ID $payment_id" );
 
-			self::prepare_cart_before_form_processing( $response['payment']['consumer']['shippingAddress']['country'] );
 			wp_send_json_success( $response );
 		}
 	}
@@ -304,14 +329,31 @@ class Nets_Easy_Ajax extends WC_AJAX {
 	}
 
 	/**
-	 * Helper function to prepare the cart session before processing the order form.
+	 * Applies the Nexi address to the customer session and recalculates the cart, as the order form will.
 	 *
-	 * @param string|false $country Customer country.
+	 * @param string|false $country  Customer country, as two letters.
+	 * @param array        $consumer The Nexi consumer, for the postcode and city.
 	 */
-	public static function prepare_cart_before_form_processing( $country = false ) {
+	public static function prepare_cart_before_form_processing( $country = false, $consumer = array() ) {
 		if ( $country ) {
+			$shipping = $consumer['shippingAddress'] ?? array();
+			// Same fallback as the checkout form: billing uses the shipping address when Nexi has no billing address.
+			$billing = ! empty( $consumer['billingAddress'] ) && is_array( $consumer['billingAddress'] ) ? $consumer['billingAddress'] : $shipping;
+
+			// With shipping forced to the billing address the form has no shipping fields, so WooCommerce ships to billing.
+			if ( wc_ship_to_billing_address_only() ) {
+				$shipping = $billing;
+			}
+
 			WC()->customer->set_billing_country( $country );
 			WC()->customer->set_shipping_country( $country );
+
+			// Set even when empty, as the form fill does, so a postcode left in the session is not used for the check.
+			WC()->customer->set_shipping_postcode( sanitize_text_field( $shipping['postalCode'] ?? '' ) );
+			WC()->customer->set_shipping_city( sanitize_text_field( $shipping['city'] ?? '' ) );
+			WC()->customer->set_billing_postcode( sanitize_text_field( $billing['postalCode'] ?? '' ) );
+			WC()->customer->set_billing_city( sanitize_text_field( $billing['city'] ?? '' ) );
+
 			WC()->customer->save();
 			WC()->cart->calculate_totals();
 		}
