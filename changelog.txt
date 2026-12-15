@@ -1,4 +1,9 @@
 *** Nexi Checkout Changelog ***
+2026-12-15      - version 2.14.12 =
+* Fix           - Improved order confirmation in the embedded and inline checkout.
+* Fix           - Improved payment handling in the embedded and inline checkout.
+* Fix           - Fixed shipping sometimes missing from the amount charged in the embedded checkout.
+
 2026-12-01      - version 2.14.11
 * Enhancement   - A declined card payment now adds an order note with Nexi's decline code, for example "79 Declined due to lifecycle (source: Issuer)".
 * Enhancement   - API requests to Nexi now include the WooCommerce version in the User-Agent header, in the same format as other Krokedil plugins.

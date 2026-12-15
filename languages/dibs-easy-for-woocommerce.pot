@@ -2,10 +2,10 @@
 # This file is distributed under the GNU General Public License v3.0.
 msgid ""
 msgstr ""
-"Project-Id-Version: Nexi Checkout 2.14.10\n"
+"Project-Id-Version: Nexi Checkout 2.14.12\n"
 "Report-Msgid-Bugs-To: "
 "https://wordpress.org/support/plugin/dibs-easy-for-woocommerce\n"
-"POT-Creation-Date: 2026-11-09 17:14:17+00:00\n"
+"POT-Creation-Date: 2026-12-15 09:26:17+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -54,17 +54,24 @@ msgstr ""
 msgid "An account is already registered with your email address. Please log in."
 msgstr ""
 
-#: classes/class-nets-easy-ajax.php:234
+#: classes/class-nets-easy-ajax.php:261
+msgid ""
+"Your order total has been updated, for example with the shipping cost for "
+"your address. Please review it and try again."
+msgstr ""
+
+#: classes/class-nets-easy-ajax.php:266
+#: src/Checkout/PaymentVerification.php:177
 msgid "Cart total does not match Nets order total. Please try refreshing the page."
 msgstr ""
 
-#: classes/class-nets-easy-ajax.php:244
+#: classes/class-nets-easy-ajax.php:276
 msgid ""
 "We could not get your contact details from Nexi. Please wait a moment and "
 "try again."
 msgstr ""
 
-#: classes/class-nets-easy-api-callbacks.php:142
+#: classes/class-nets-easy-api-callbacks.php:141
 #. translators: %s: Nexi Checkout payment ID.
 msgid ""
 "Nexi Checkout: The payment (%s) could not be confirmed with Nexi after "
@@ -72,15 +79,22 @@ msgid ""
 "handling the order."
 msgstr ""
 
-#: classes/class-nets-easy-api-callbacks.php:182
+#: classes/class-nets-easy-api-callbacks.php:179
+#. translators: 1: Nexi Checkout payment ID, 2: WooCommerce order number.
+msgid ""
+"Nexi Checkout: The unpaid order was not confirmed, since its payment (%1$s) "
+"belongs to order %2$s."
+msgstr ""
+
+#: classes/class-nets-easy-api-callbacks.php:196
 #. translators: %s: Error message.
 msgid ""
 "Nexi Checkout: The unpaid order was not cancelled, since the payment status "
 "could not be retrieved from Nexi. Error message: %s"
 msgstr ""
 
-#: classes/class-nets-easy-api-callbacks.php:215
-#: classes/class-nets-easy-api-callbacks.php:220
+#: classes/class-nets-easy-api-callbacks.php:229
+#: classes/class-nets-easy-api-callbacks.php:234
 #. Translators: Nets order total.
 msgid ""
 "Order needs manual review. WooCommerce order total and Nexi order total do "
@@ -153,14 +167,14 @@ msgid "Nexi Checkout Payment for checkout"
 msgstr ""
 
 #: classes/class-nets-easy-gateway.php:157
-#: classes/class-nets-easy-gateway.php:325
-#: src/PaymentMethods/BaseGateway.php:192
-#: src/PaymentMethods/BaseGateway.php:363
+#: classes/class-nets-easy-gateway.php:330
+#: src/PaymentMethods/BaseGateway.php:193
+#: src/PaymentMethods/BaseGateway.php:369
 msgid "Customer redirected to Nets payment page."
 msgstr ""
 
 #: classes/class-nets-easy-gateway.php:167
-#: src/PaymentMethods/BaseGateway.php:202
+#: src/PaymentMethods/BaseGateway.php:203
 #. translators: %s: API error message.
 msgid ""
 "We couldn't start your payment session right now. Please try again in a "
@@ -168,30 +182,30 @@ msgid ""
 msgstr ""
 
 #: classes/class-nets-easy-gateway.php:210
-#: src/PaymentMethods/BaseGateway.php:245
+#: src/PaymentMethods/BaseGateway.php:246
 #. Translators: Nets refund ID.
 msgid "Refund made in Nexi Checkout with refund ID %s."
 msgstr ""
 
-#: classes/class-nets-easy-gateway.php:252
-#: src/PaymentMethods/BaseGateway.php:287
+#: classes/class-nets-easy-gateway.php:256
+#: src/PaymentMethods/BaseGateway.php:292
 msgid "Order finalized in thankyou page."
 msgstr ""
 
-#: classes/class-nets-easy-gateway.php:300
-#: classes/class-nets-easy-gateway.php:335
-#: classes/class-nets-easy-gateway.php:350
-#: classes/class-nets-easy-gateway.php:384
-#: src/PaymentMethods/BaseGateway.php:334
-#: src/PaymentMethods/BaseGateway.php:373
-#: src/PaymentMethods/BaseGateway.php:388
+#: classes/class-nets-easy-gateway.php:305
+#: classes/class-nets-easy-gateway.php:340
+#: classes/class-nets-easy-gateway.php:355
+#: classes/class-nets-easy-gateway.php:389
+#: src/PaymentMethods/BaseGateway.php:340
+#: src/PaymentMethods/BaseGateway.php:379
+#: src/PaymentMethods/BaseGateway.php:394
 msgid ""
 "Payment could not be initiated in Nexi Checkout. Please try again in a "
 "moment or contact us if the issue continues."
 msgstr ""
 
-#: classes/class-nets-easy-gateway.php:374
-#: src/PaymentMethods/BaseGateway.php:416
+#: classes/class-nets-easy-gateway.php:379
+#: src/PaymentMethods/BaseGateway.php:422
 msgid "Nets payment page displayed in overlay."
 msgstr ""
 
@@ -340,7 +354,7 @@ msgstr ""
 
 #: dependencies/krokedil/settings-page/src/Navigation.php:54
 #: dependencies/krokedil/settings-page/src/Support.php:30
-#: dibs-easy-for-woocommerce.php:357
+#: dibs-easy-for-woocommerce.php:362
 msgid "Support"
 msgstr ""
 
@@ -368,56 +382,60 @@ msgstr ""
 msgid "Sections"
 msgstr ""
 
-#: dibs-easy-for-woocommerce.php:187 dibs-easy-for-woocommerce.php:196
+#: dibs-easy-for-woocommerce.php:189 dibs-easy-for-woocommerce.php:198
 msgid "Nope"
 msgstr ""
 
-#: dibs-easy-for-woocommerce.php:327 dibs-easy-for-woocommerce.php:336
+#: dibs-easy-for-woocommerce.php:332 dibs-easy-for-woocommerce.php:341
 msgid ""
 "Your installation of Nexi Checkout is not complete. If you installed this "
 "plugin directly from Github please refer to the README.DEV.md file in the "
 "plugin."
 msgstr ""
 
-#: dibs-easy-for-woocommerce.php:355
+#: dibs-easy-for-woocommerce.php:360
 msgid "Settings"
 msgstr ""
 
-#: dibs-easy-for-woocommerce.php:356
+#: dibs-easy-for-woocommerce.php:361
 msgid "Docs"
 msgstr ""
 
-#: includes/nets-easy-functions.php:61
+#: includes/nets-easy-functions.php:65
 msgid "Select another payment method"
 msgstr ""
 
 #: includes/nets-easy-functions.php:211
+msgid "The payment is being confirmed by another request."
+msgstr ""
+
+#: includes/nets-easy-functions.php:255
 #. translators: %s: Error message
 msgid "Nexi Checkout: Error when confirming order: %s"
 msgstr ""
 
-#: includes/nets-easy-functions.php:247
+#: includes/nets-easy-functions.php:295
 #. translators: %s: Error message
 msgid ""
 "Nexi Checkout: Error when updating order reference to Nets. Error message : "
 "%s"
 msgstr ""
 
-#: includes/nets-easy-functions.php:261
+#: includes/nets-easy-functions.php:309
 #. Translators: Nexi Checkout Payment ID.
 msgid ""
 "New payment created in Nexi Checkout with Payment ID %1$s. Payment type - "
 "%2$s. Charge ID %3$s."
 msgstr ""
 
-#: includes/nets-easy-functions.php:264
+#: includes/nets-easy-functions.php:312
 #. Translators: Nexi Checkout Payment ID.
 msgid ""
 "New payment created in Nexi Checkout with Payment ID %1$s. Payment type - "
 "%2$s. Awaiting charge."
 msgstr ""
 
-#: includes/nets-easy-functions.php:274
+#: includes/nets-easy-functions.php:322
 #. translators: %s: Nexi Checkout payment ID.
 msgid ""
 "The customer returned from Nexi Checkout, but the payment (%s) has not been "
@@ -425,14 +443,14 @@ msgid ""
 "to the cart."
 msgstr ""
 
-#: includes/nets-easy-functions.php:542
+#: includes/nets-easy-functions.php:671
 #. translators: %s: Nexi Checkout payment ID.
 msgid ""
 "A new payment session was requested for this order. The previous payment "
 "session (%s) was terminated in Nexi Checkout."
 msgstr ""
 
-#: includes/nets-easy-functions.php:561
+#: includes/nets-easy-functions.php:690
 #. translators: %s: Nexi Checkout payment ID.
 msgid ""
 "A new payment session was requested for this order. The previous payment "
@@ -975,7 +993,33 @@ msgstr ""
 msgid "Enable Vipps payment as separate payment method"
 msgstr ""
 
-#: src/PaymentMethods/BaseGateway.php:426
+#: src/Checkout/PaymentVerification.php:63
+#. translators: 1: Nexi Checkout payment ID. 2: Order number.
+msgid ""
+"Nexi Checkout: The payment (%1$s) has already been used for order %2$s. The "
+"order was put on-hold. Review it before shipping."
+msgstr ""
+
+#: src/Checkout/PaymentVerification.php:170
+#: src/Checkout/PaymentVerification.php:192
+msgid "The payment could not be verified with Nexi Checkout. Please try again."
+msgstr ""
+
+#: src/Checkout/PaymentVerification.php:225
+#. translators: 1: Nexi Checkout payment ID. 2: Order number.
+msgid ""
+"Nexi Checkout: The payment (%1$s) was moved to order %2$s, which was placed "
+"from the same checkout."
+msgstr ""
+
+#: src/Checkout/PaymentVerification.php:276
+#. translators: 1: Paid amount and currency. 2: Order total and currency.
+msgid ""
+"Nexi Checkout: The paid amount (%1$s) does not match the order total "
+"(%2$s). The order was put on-hold. Review it before shipping."
+msgstr ""
+
+#: src/PaymentMethods/BaseGateway.php:432
 msgid ""
 "We couldn't start your payment session right now. Please try again in a "
 "moment or contact us if the issue continues."
@@ -1011,6 +1055,31 @@ msgstr ""
 
 #: src/PaymentMethods/Vipps.php:27
 msgid "Nexi Checkout Vipps payment"
+msgstr ""
+
+#: src/Requests/IdempotencyKey.php:113
+#. translators: %s: The idempotency key, a technical reference for support.
+msgid ""
+"Nexi did not respond, so this may still have gone through. Check the "
+"payment in the Nexi portal before trying again. Reference: %s"
+msgstr ""
+
+#: src/Webhooks/ReservationFailed.php:176
+msgid ""
+"Nexi Checkout: a payment attempt was declined. Nothing was charged, and the "
+"customer can try again."
+msgstr ""
+
+#: src/Webhooks/ReservationFailed.php:184
+#. translators: %1$s: decline code and message, %2$s: where the decline came
+#. from, for example Issuer.
+msgid "%1$s (source: %2$s)"
+msgstr ""
+
+#: src/Webhooks/ReservationFailed.php:188
+#. translators: %1$s: the note, %2$s: the decline code, message and source from
+#. Nexi.
+msgid "%1$s Reason: %2$s."
 msgstr ""
 
 #: templates/nets-easy-checkout.php:17
