@@ -302,6 +302,11 @@ jQuery( function ( $ ) {
                         console.log( "COMPLETED" )
                         console.log( "customer_address_updated " )
                         console.log( response.responseJSON.data )
+                        // The nonce goes stale when the checkout logged the customer in. Reload to get fresh ones.
+                        if ( response.responseJSON && "bad_nonce" === response.responseJSON.data ) {
+                            dibsEasyForWoocommerce.reloadCheckout()
+                            return
+                        }
                         dibsEasyForWoocommerce.updateAddress( response.responseJSON.data )
                         // Scroll to top if
                         if ( wcDibsEasy.isMobile ) {
@@ -430,6 +435,24 @@ jQuery( function ( $ ) {
                                 '<div class="woocommerce-error">' + data.data.message + "</div>",
                             )
                         }
+                    } else if ( false === data.success && data.data && data.data.totalUpdated ) {
+                        // Nexi had an address the checkout lacked, and its shipping changed the total. Show it before payment.
+                        dibsEasyForWoocommerce.logToFile(
+                            `Order total updated in Nexi for payment id: ${ paymentId }. Customer has to confirm the new total.`,
+                        )
+                        dibsEasyForWoocommerce.failOrder(
+                            "total-updated",
+                            '<div class="woocommerce-info">' + data.data.message + "</div>",
+                        )
+                        // Fill each address as the server calculated it, so the review update gets the same total.
+                        for ( const type of [ "billing", "shipping" ] ) {
+                            const { country, postcode, city } = data.data[ type ]
+                            $( `#${ type }_country` ).val( country )
+                            $( `#${ type }_postcode` ).val( postcode )
+                            $( `#${ type }_city` ).val( city )
+                        }
+                        $( "input#ship-to-different-address-checkbox" ).prop( "checked", true )
+                        $( document.body ).trigger( "update_checkout" )
                     } else if ( false === data.success ) {
                         console.log( "PaymentID already exist in order" )
                         console.log( data )
@@ -558,6 +581,11 @@ jQuery( function ( $ ) {
                 success( data ) {
                     try {
                         if ( "success" === data.result ) {
+                            // The checkout may have logged the customer in, which invalidates the page's nonces.
+                            if ( data.nexi_nonces ) {
+                                wcDibsEasy.nets_checkout_nonce = data.nexi_nonces.nets_checkout
+                                wcDibsEasy.log_to_file_nonce = data.nexi_nonces.log_to_file
+                            }
                             dibsEasyForWoocommerce.logToFile( "Successfully placed order." )
                             window.sessionStorage.setItem( "redirectNets", data.redirect )
                             dibsEasyForWoocommerce.dibsCheckout.send( "payment-order-finalized", true )

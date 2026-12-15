@@ -2,11 +2,11 @@
 Contributors: dibspayment, krokedil, NiklasHogefjord
 Tags: ecommerce, woocommerce, nexi, nets easy, payment gateway
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 5.6.0
-WC tested up to: 11.3.1
-Stable tag: 2.14.11
+WC tested up to: 11.3.2
+Stable tag: 2.14.12
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -60,6 +60,19 @@ For help setting up and configuring Nexi Checkout please refer to our [documenta
 * This plugin integrates with Nexi Checkout. You need an agreement with Nets specific to the Nexi Checkout platform to use this plugin.
 
 == CHANGELOG ==
+= 2026-12-15    - version 2.14.12 =
+* Fix           - Improved order confirmation in the embedded and inline checkout.
+* Fix           - Improved payment handling in the embedded and inline checkout.
+* Fix           - Fixed shipping sometimes missing from the amount charged in the embedded checkout.
+
+= 2026-12-01    - version 2.14.11 =
+* Enhancement   - A declined card payment now adds an order note with Nexi's decline code, for example "79 Declined due to lifecycle (source: Issuer)".
+* Enhancement   - API requests to Nexi now include the WooCommerce version in the User-Agent header, in the same format as other Krokedil plugins.
+* Enhancement   - Charges, subscription renewals and refunds now send an idempotency key to Nexi. If a request times out or fails before Nexi answers, the retry reuses the same key, so Nexi returns the original result instead of charging or refunding twice.
+* Tweak         - Settings page design arguments are now defined directly within the plugin, rather than in the external configuration file.
+* Fix           - Fixed the Nexi pay button not responding after a cart change when the checkout update failed or was interrupted. The embedded and inline checkout now thaws once all updates are done, whatever their outcome, with a 20-second safety net, and logs when it thaws after an error.
+* Fix           - Fixed phone numbers with a country code that is not two digits, such as +358, being sent to Nexi with the wrong prefix.
+
 = 2026-11-02    - version 2.14.10 =
 * Fix           - Fixed subscriptions paid with the separate Card payment method not being charged on renewal.
 * Fix           - The checkout now reloads when a retried payment fails because the checkout logged the new customer in, instead of failing with a "bad_nonce" error. When the checkout reloads itself this way, it also starts a new Nexi payment if the previous one was submitted but never paid, so the customer can pay again.

@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Krokedil\Nexi\Checkout\PaymentVerification;
+
 /**
  * Maybe create an order.
  *
@@ -42,6 +44,8 @@ function dibs_easy_maybe_create_order() {
 	$session->set( 'nets_easy_currency', get_woocommerce_currency() );
 	$session->set( 'nets_easy_last_update_hash', $cart->get_cart_hash() );
 	$session->set( 'dibs_cart_contains_subscription', Nets_Easy_Subscriptions::cart_has_subscription() );
+	// The create response has no expiry, so read it back for later checkout loads to check.
+	nexi_store_payment_replace_time( Nets_Easy()->api->get_nets_easy_order( $dibs_easy_order['paymentId'] ) );
 	// Set a transient for this paymentId. It's valid in DIBS system for 20 minutes.
 	$payment_id = $dibs_easy_order['paymentId'];
 	set_transient( 'dibs_payment_id_' . $payment_id, $payment_id, 15 * MINUTE_IN_SECONDS ); // phpcs:ignore
@@ -99,6 +103,9 @@ function wc_dibs_unset_sessions() {
 		}
 		if ( WC()->session->get( 'nets_easy_currency' ) ) {
 			WC()->session->__unset( 'nets_easy_currency' );
+		}
+		if ( WC()->session->get( 'nets_easy_payment_replace_at' ) ) {
+			WC()->session->__unset( 'nets_easy_payment_replace_at' );
 		}
 
 		if ( WC()->session->get( 'dibs_cart_contains_subscription' ) ) {
@@ -198,6 +205,43 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		return;
 	}
 
+	// Confirmations and checkouts that use the payment take turns.
+	if ( ! PaymentVerification::lock_payment( $payment_id ) ) {
+		Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) is being confirmed by another request. Not confirmed this time." );
+		return new WP_Error( 'nexi_payment_locked', __( 'The payment is being confirmed by another request.', 'dibs-easy-for-woocommerce' ) );
+	}
+
+	try {
+		// The order may have changed while this request waited. An order held for review is left to the merchant.
+		$order = PaymentVerification::get_fresh_order( $order_id );
+		if ( ! empty( $order->get_date_paid() ) || PaymentVerification::is_held_for_review( $order ) ) {
+			Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The order is already confirmed or on-hold for review. Not confirming it again." );
+			return;
+		}
+
+		if ( strtolower( $order->get_meta( '_dibs_payment_id' ) ) !== strtolower( $payment_id ) ) {
+			Nets_Easy_Logger::log( "[CONFIRM]: $order_id: The payment ($payment_id) is now saved on another order. Not confirming this one." );
+			return;
+		}
+
+		return nexi_confirm_order_payment( $order, $payment_id, $checkout_flow );
+	} finally {
+		PaymentVerification::unlock_payment( $payment_id );
+	}
+}
+
+/**
+ * Confirm the order with the Nexi payment. Called by wc_dibs_confirm_dibs_order() while it holds the payment lock.
+ *
+ * @param WC_Order $order The WooCommerce order.
+ * @param string   $payment_id The Nexi payment id.
+ * @param string   $checkout_flow The checkout flow from the settings.
+ *
+ * @return WP_Error|void WP_Error if the payment could not be retrieved from Nexi.
+ */
+function nexi_confirm_order_payment( $order, $payment_id, $checkout_flow ) {
+	$order_id = $order->get_id();
+
 	if ( '' !== $order->get_shipping_method() ) {
 		wc_dibs_save_shipping_reference_to_order( $order_id );
 	}
@@ -233,6 +277,10 @@ function wc_dibs_confirm_dibs_order( $order_id ) {
 		if ( 'CARD' === $payment_type ) { // phpcs:ignore
 			$order->update_meta_data( 'dibs_customer_card', $request['payment']['paymentDetails']['cardDetails']['maskedPan'] );
 			$order->save();
+		}
+
+		if ( PaymentVerification::maybe_hold_for_review( $order, $request, $payment_id ) ) {
+				return;
 		}
 
 		// Update order reference if this is embedded checkout flow.
@@ -417,6 +465,35 @@ function nets_easy_get_order_by_purchase_id( $payment_id, $date_after = null ) {
 }
 
 /**
+ * Find another paid order that holds the same Nexi payment ID.
+ *
+ * @param string   $payment_id The Nexi payment ID.
+ * @param WC_Order $order The order to leave out of the search.
+ * @return WC_Order|false The paid order, or false if there is none.
+ */
+function nexi_get_other_paid_order_by_payment_id( $payment_id, $order ) {
+	// Only shop orders, since subscriptions copy the payment ID and can be on-hold.
+	$orders = wc_get_orders(
+		array(
+			'type'         => 'shop_order',
+			'meta_key'     => '_dibs_payment_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'   => $payment_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_compare' => '=',
+			'exclude'      => array( $order->get_id() ),
+			'limit'        => -1,
+		)
+	);
+
+	foreach ( $orders as $other_order ) {
+		if ( ! empty( $other_order->get_meta( '_dibs_date_paid' ) ) || $other_order->has_status( array( 'on-hold', 'processing', 'completed' ) ) ) {
+			return $other_order;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Get all payment method IDs.
  *
  * @return array
@@ -483,6 +560,58 @@ function nexi_terminate_session( $payment_id ) {
 	} catch ( Exception $e ) {
 		Nets_Easy_Logger::log( 'Exception when terminating Nexi session: ' . $e->getMessage() );
 	}
+}
+
+/**
+ * Get when the checkout should stop reusing a Nexi payment and start a new one.
+ *
+ * Leaves a margin before Nexi's expiry, capped at half the payment's lifetime so a short-lived payment is never replaced at once.
+ *
+ * @param array|WP_Error $response The response from a Nexi retrieve payment request.
+ * @return int|false Unix timestamp, or false if the response has no expiry.
+ */
+function nexi_get_payment_replace_time( $response ) {
+	if ( is_wp_error( $response ) ) {
+		return false;
+	}
+
+	$expires = strtotime( $response['payment']['checkout']['expiresAt'] ?? '' );
+	if ( false === $expires ) {
+		return false;
+	}
+
+	$margin_seconds = 30 * MINUTE_IN_SECONDS;
+	$created        = strtotime( $response['payment']['created'] ?? '' );
+	$margin         = false === $created ? 0 : min( $margin_seconds, intdiv( max( 0, $expires - $created ), 2 ) );
+
+	return $expires - $margin;
+}
+
+/**
+ * Store when the session's Nexi payment should be replaced, so checkout loads can check it without a request.
+ *
+ * @param array|WP_Error $response The response from a Nexi retrieve payment request.
+ * @return void
+ */
+function nexi_store_payment_replace_time( $response ) {
+	$replace_time = nexi_get_payment_replace_time( $response );
+	if ( false !== $replace_time ) {
+		WC()->session->set( 'nets_easy_payment_replace_at', $replace_time );
+	}
+}
+
+/**
+ * Check whether a retrieved Nexi payment can no longer be paid in the checkout.
+ *
+ * Nexi still answers 200 for an expired or terminated payment, so the response must be read.
+ *
+ * @param array $response The response from a Nexi retrieve payment request.
+ * @return bool
+ */
+function nexi_payment_is_unusable( $response ) {
+	$replace_time = nexi_get_payment_replace_time( $response );
+
+	return ! empty( $response['payment']['terminated'] ) || ( false !== $replace_time && $replace_time <= time() );
 }
 
 /**

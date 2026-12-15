@@ -112,12 +112,11 @@ class Nets_Easy_Api_Callbacks {
 			Nets_Easy_Logger::log( 'Aborting Payment created API callback. Order ' . $order->get_order_number() . '(order ID ' . $order->get_id() . ') already processed.' );
 		} else {
 			Nets_Easy_Logger::log( 'Order status not set correctly for order ' . $order->get_order_number() . ' during checkout process. Setting order status to Processing/Completed in API callback.' );
+			// The confirmation compares the amount retrieved from Nexi with the order, so the webhook amount isn't used.
 			$result = wc_dibs_confirm_dibs_order( $order->get_id() );
 			if ( is_wp_error( $result ) ) {
 				$this->maybe_reschedule_callback( $order, $payment_id, $order_number, $amount );
-				return;
 			}
-			$this->check_order_totals( $order, $amount );
 		}
 	}
 
@@ -167,6 +166,21 @@ class Nets_Easy_Api_Callbacks {
 
 		$payment_id = $order->get_meta( '_dibs_payment_id' );
 		if ( empty( $payment_id ) || ! empty( $order->get_meta( '_dibs_date_paid' ) ) ) {
+			return $cancel;
+		}
+
+		// Leave the order to the cleanup when another order already holds the payment.
+		$paid_order = nexi_get_other_paid_order_by_payment_id( $payment_id, $order );
+		if ( $paid_order ) {
+			Nets_Easy_Logger::log( 'Unpaid order ' . $order->get_order_number() . ' shares payment ' . $payment_id . ' with paid order ' . $paid_order->get_order_number() . '. Letting it be cancelled instead of confirming it.' );
+			$order->add_order_note(
+				sprintf(
+					/* translators: 1: Nexi Checkout payment ID, 2: WooCommerce order number. */
+					__( 'Nexi Checkout: The unpaid order was not confirmed, since its payment (%1$s) belongs to order %2$s.', 'dibs-easy-for-woocommerce' ),
+					$payment_id,
+					$paid_order->get_order_number()
+				)
+			);
 			return $cancel;
 		}
 

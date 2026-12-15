@@ -133,6 +133,24 @@ class Nets_Easy_Checkout {
 		$nets_easy_order = Nets_Easy()->api->get_nets_easy_order( $payment_id );
 		if ( ! is_wp_error( $nets_easy_order ) ) {
 
+			// Nexi accepts updates to an expired payment, but the Nexi box can no longer take it.
+			if ( nexi_payment_is_unusable( $nets_easy_order ) ) {
+				// A payment close to expiry can still be paid in another tab, so end it before starting a new one.
+				$expires = strtotime( $nets_easy_order['payment']['checkout']['expiresAt'] ?? '' );
+				if ( empty( $nets_easy_order['payment']['terminated'] ) && ( false === $expires || $expires > time() ) ) {
+					nexi_terminate_session( $payment_id );
+				}
+				wc_dibs_unset_sessions();
+				Nets_Easy_Logger::log( "Nexi payment $payment_id has expired or was terminated. Clearing the Nexi session and reloading the checkout page." );
+				WC()->session->set( 'reload_checkout', true );
+				return;
+			}
+
+			// Sessions started before this version have no expiry stored yet.
+			if ( empty( WC()->session->get( 'nets_easy_payment_replace_at' ) ) ) {
+				nexi_store_payment_replace_time( $nets_easy_order );
+			}
+
 			// Updates the order.
 			$updated_nets_easy_order = Nets_Easy()->api->update_nets_easy_order( $payment_id );
 

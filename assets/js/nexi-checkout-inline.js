@@ -298,6 +298,11 @@ jQuery( function ( $ ) {
                 success( data ) {
                     try {
                         if ( "success" === data.result ) {
+                            // The checkout may have logged the customer in, which invalidates the page's nonces.
+                            if ( data.nexi_nonces ) {
+                                nexiCheckoutParams.nonce = data.nexi_nonces.nets_checkout
+                                nexiCheckoutParams.logToFileNonce = data.nexi_nonces.log_to_file
+                            }
                             wcNexiCheckout.logToFile( "Successfully placed order." )
                             window.sessionStorage.setItem( "redirectNets", data.redirect )
                             wcNexiCheckout.nexiCheckout.send( "payment-order-finalized", true )
