@@ -30,10 +30,8 @@ function dibs_get_iso_2_country( $country = false ) {
  * @param string|false $country Two letter country code.
  */
 function dibs_get_iso_3_country( $country = false ) {
-	$result    = '';
 	$countries = dibs_get_all_countries();
-	$result    = $countries[ $country ];
-	return $result;
+	return $countries[ $country ] ?? null;
 }
 
 /**
